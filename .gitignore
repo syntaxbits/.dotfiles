@@ -1,0 +1,4 @@
+# Nix build output symlinks. `install.sh` runs `git add .`, so leaving these
+# out prevents a local build from being staged into the flake.
+/result
+/result-*

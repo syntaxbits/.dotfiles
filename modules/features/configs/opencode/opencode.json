@@ -1,0 +1,33 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "ollama/qwen3-fast",
+  "provider": {
+    "ollama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Ollama (RTX 4060)",
+      "options": {
+        "baseURL": "http://localhost:11434/v1"
+      },
+      "models": {
+        "qwen3-fast": {
+          "id": "qwen3:8b",
+          "name": "Qwen 3 8B (Fast / No-Think)",
+          "tools": true,
+          "options": {
+            "reasoningEffort": "none",
+            "think": false
+          }
+        },
+        "qwen3-think": {
+          "id": "qwen3:8b",
+          "name": "Qwen 3 8B (Deep Think)",
+          "tools": true,
+          "options": {
+            "reasoningEffort": "medium",
+            "think": true
+          }
+        }
+      }
+    }
+  }
+}

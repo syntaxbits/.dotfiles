@@ -1,0 +1,210 @@
+# Noctalia v5 configuration.
+#
+# Migrated from the v4 `noctalia.json` export. Noctalia v4 and v5 use different
+# config schemas and v4 settings are not imported automatically, so values that
+# have no v5 equivalent were dropped. Re-export the effective config from a
+# running shell with:
+#   noctalia config export > modules/features/noctalia.toml
+
+# ── Shell ─────────────────────────────────────────────────────────────────────
+
+[shell]
+font_family           = "Adwaita Sans"
+avatar_path           = "~/.face"
+telemetry_enabled     = false
+clipboard_enabled     = false        # v4 had launcher clipboard history disabled
+
+[shell.animation]
+enabled = true
+speed   = 1.0
+
+[shell.shadow]
+direction = "down_right"
+alpha     = 0.55
+
+[shell.panel]
+transparency_mode        = "solid"
+borders                  = false
+shadow                   = true
+launcher_placement       = "attached"
+clipboard_placement      = "attached"
+control_center_placement = "attached"
+wallpaper_placement      = "attached"
+session_placement        = "attached"
+launcher_position        = "center"
+
+[shell.launcher]
+categories    = true
+show_icons    = false                # replaces the v4 "launcher-no-icons" patch
+app_grid      = false                # v4 used list view
+sort_by_usage = true
+pinned        = []
+
+[shell.mpris]
+blacklist = []
+
+# ── Wallpaper ─────────────────────────────────────────────────────────────────
+
+[wallpaper]
+enabled               = true
+directory             = "~/Pictures/Wallpapers"
+fill_mode             = "crop"
+fill_color            = "#000000"
+transition            = ["fade", "disc", "stripes", "wipe", "honeycomb"]
+transition_duration   = 1500
+edge_smoothness       = 0.05
+transition_on_startup = true
+
+[wallpaper.automation]
+enabled          = false
+interval_seconds = 300
+order            = "random"
+
+# Wallpaper carried over from the v4 export. Keep an explicit default because
+# [theme] source = "wallpaper" needs a path to generate the palette from.
+[wallpaper.default]
+path = "~/Pictures/Wallpapers/jungle-tree-dark-3840x2160-22695.jpg"
+
+# ── Theme ─────────────────────────────────────────────────────────────────────
+
+[theme]
+mode             = "dark"
+source           = "wallpaper"
+wallpaper_scheme = "m3-tonal-spot"
+builtin          = "Noctalia"
+
+# ── Weather / Calendar ────────────────────────────────────────────────────────
+
+[weather]
+enabled = true
+unit    = "celsius"
+effects = true
+
+[calendar]
+enabled = true
+
+[control_center.calendar]
+show_week_numbers = false
+
+# ── Audio / Brightness ────────────────────────────────────────────────────────
+
+[audio]
+enable_overdrive = false
+enable_sounds    = false
+sound_volume     = 0.5
+
+[brightness]
+enable_ddcutil      = false
+minimum_brightness  = 0.0
+
+[brightness.monitor.eDP-1]
+backend          = "backlight"
+backlight_device = "ideapad"
+
+# ── Night Light ───────────────────────────────────────────────────────────────
+
+[nightlight]
+enabled           = false
+force             = false
+temperature_day   = 6500
+temperature_night = 4000
+
+# ── Location ──────────────────────────────────────────────────────────────────
+
+[location]
+auto_locate = false
+address     = ""
+
+# ── Idle ──────────────────────────────────────────────────────────────────────
+
+[idle.behavior.screen-off]
+timeout = 600
+action  = "screen_off"
+enabled = false
+
+[idle.behavior.lock]
+timeout = 660
+action  = "lock"
+enabled = false
+
+[idle.behavior.suspend]
+timeout = 1800
+action  = "suspend"
+enabled = false
+
+# ── Bar ───────────────────────────────────────────────────────────────────────
+
+[bar.main]
+position           = "top"
+thickness          = 34
+background_opacity = 0.93
+radius             = 12
+margin_ends        = 4
+margin_edge        = 4
+padding            = 2
+widget_spacing     = 6
+scale              = 1.0
+font_scale         = 1.0
+shadow             = true
+auto_hide          = false
+reserve_space      = true
+capsule            = true
+capsule_opacity    = 1.0
+
+start  = ["launcher", "clock", "sysmon", "active_window", "media"]
+center = ["workspaces"]
+end    = ["tray", "notifications", "battery", "volume", "brightness", "control-center"]
+
+[widget.clock]
+format         = "{:%H:%M %a, %b %d}"
+tooltip_format = "{:%A, %B %d, %Y}"
+
+[widget.sysmon]
+stat = "cpu_usage"
+
+# ── Dock ──────────────────────────────────────────────────────────────────────
+
+[dock]
+enabled             = true
+position            = "bottom"
+icon_size           = 48
+background_opacity  = 1.0
+auto_hide           = true
+active_monitor_only = true
+launcher_position   = "none"
+show_dots           = false
+pinned              = []
+
+# ── Control Center ────────────────────────────────────────────────────────────
+
+[[control_center.shortcuts]]
+type = "wifi"
+
+[[control_center.shortcuts]]
+type = "bluetooth"
+
+[[control_center.shortcuts]]
+type = "wallpaper"
+
+[[control_center.shortcuts]]
+type = "nightlight"
+
+[[control_center.shortcuts]]
+type = "notification"
+
+[[control_center.shortcuts]]
+type = "power_profile"
+
+# ── OSD / Notifications ───────────────────────────────────────────────────────
+
+[osd]
+position           = "top_right"
+background_opacity = 1.0
+
+[notification]
+background_opacity = 1.0
+
+# ── System Monitor ────────────────────────────────────────────────────────────
+
+[system.monitor]
+enabled = true

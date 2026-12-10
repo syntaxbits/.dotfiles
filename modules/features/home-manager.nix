@@ -48,6 +48,15 @@
 
         # video
           haruna
+          vlc
+
+        # shell
+          # Wrapped Noctalia v5. Exposes `noctalia` on PATH with
+          # NOCTALIA_CONFIG_HOME pointing at the config baked from
+          # modules/features/noctalia.toml. Use this binary (not the plain
+          # nixpkgs one) for `noctalia config export`, otherwise the export
+          # misses the declarative layer.
+          self.packages.${pkgs.stdenv.hostPlatform.system}.myNoctalia
         ];
 
         # Manual IDE install launcher (see ~/Applications/idea)

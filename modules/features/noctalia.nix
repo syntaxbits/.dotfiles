@@ -1,28 +1,31 @@
 { self, inputs, ... }: {
   perSystem = { pkgs, ... }: {
-    packages.myNoctalia = inputs.wrapper-modules.wrappers.noctalia-shell.wrap {
+    packages.myNoctalia = inputs.wrapper-modules.wrappers.noctalia.wrap {
       inherit pkgs; # THIS PART IS VERY IMPORTAINT, I FORGOT IT IN THE VIDEO!!!
-      package = pkgs.noctalia-shell.overrideAttrs (old: {
-        patches = (old.patches or [ ]) ++ [
-          ./noctalia/launcher-overlay-fullscreen.patch
-          ./noctalia/launcher-no-icons.patch
-          ./noctalia/launcher-no-background.patch
-        ];
-      });
-      # NOTE: the absolute paths inside noctalia.json (avatar, wallpaper directory,
-      # per-output wallpaper) are produced by exporting settings from a running
-      # shell, so they describe the machine and account that produced the file
-      # rather than configuration owned by this flake. There is no build-time
-      # value that can rewrite them usefully: the source home is whatever the
-      # exporting account was called, which the flake does not know. Re-export
-      # after installing under a different username (see commands below).
-      settings = (builtins.fromJSON(builtins.readFile ./noctalia.json)).settings;
+      # Noctalia v5 reads TOML from $NOCTALIA_CONFIG_HOME/noctalia/. The wrapper
+      # generates that file from this attribute set and points NOCTALIA_CONFIG_HOME
+      # at the wrapped output.
+      settings = builtins.fromTOML (builtins.readFile ./noctalia.toml);
     };
   };
 }
 
-# 1. when in niri launch noctalia-shell with this command ( nix run nixpkgs#noctalia-shell)
-# 2. right click on the bar to open it's settings panel
-# 3. customize to your liking then run command below to export json of settings
-#    nix run nixpkgs#noctalia-shell ipc call state all > ./modules/features/noctalia.json 
-# 4. 
+# Noctalia v5 has two config layers:
+#   1. This file, baked into the package (read-only, lowest precedence).
+#   2. ~/.local/state/noctalia/settings.toml, written by the Settings UI and
+#      IPC (highest precedence).
+#
+# `myNoctalia` is installed via home-manager, so `noctalia` on PATH is the
+# wrapped binary and sees both layers. Use it for all CLI/IPC work:
+#
+#   noctalia msg settings-open          # customize the GUI
+#   noctalia config validate            # check merged config
+#   noctalia config export > /tmp/noctalia-export.toml
+#   noctalia config export full > /tmp/noctalia-full.toml
+#
+# After exporting, prune runtime-only sections (for example a setup-wizard
+# wallpaper path pointing into /nix/store), merge into this file, rebuild, and
+# move the stale state overrides aside so this file becomes authoritative:
+#
+#   mv ~/.local/state/noctalia/settings.toml \
+#      ~/.local/state/noctalia/settings.toml.bak

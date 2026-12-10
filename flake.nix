@@ -2,6 +2,11 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
 
+    # Pinned to the last revision that still packages Brave, which was removed
+    # from nixpkgs. Used only for the `brave` overlay (see
+    # modules/hosts/myMachine/configuration.nix).
+    nixpkgs-brave.url = "github:nixos/nixpkgs/8ce4ef6cb6f871616146b9fe26d2a5ae594e94fe";
+
     flake-parts.url = "github:hercules-ci/flake-parts";
     import-tree.url = "github:vic/import-tree";
 

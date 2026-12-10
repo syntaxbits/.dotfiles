@@ -241,12 +241,12 @@
             # files afterwards and silently clobber the theme settings.
             home.activation.applySweetTheme = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
 
-              ${activation}
+              ${lib.getExe activation}
             '';
           };
 
         system.activationScripts.sweetFlatpak = lib.mkIf config.services.flatpak.enable {
-          text = "${flatpakOverride}";
+          text = "${lib.getExe flatpakOverride}";
           supportsDryActivation = false;
         };
       };

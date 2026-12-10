@@ -345,6 +345,213 @@ OSD reacts, and the panel physically changes.
 
 ### Status
 - Committed as `f980393` (environment.d) and `3f1e643` (parameterization).
-- Nothing is live until `sudo nixos-rebuild switch --flake
-  /home/riot/.dotfiles#myMachine` and a fresh login; the current niri session is
-  still using the previous generation.
+- CORRECTION (2026-09-25, later): this originally read "Nothing is live until
+  `sudo nixos-rebuild switch` ... the current niri session is still using the
+  previous generation." That was written at 14:41 and was already wrong when
+  written. A switch ran at 14:44 (generation 82), the machine rebooted at 14:47,
+  and another switch ran at 15:35. The niri `environment` block, the
+  environment.d drop-in and the Sweet/Kvantum packages were all live in the
+  running session. See the next entry for what was actually broken.
+
+## 2026-09-25 (later) - Both theme activations failed every boot: "Is a directory"
+
+### Symptom
+- GTK/Kvantum theming *looked* fine, so the declarative feature appeared healthy.
+- `systemctl --failed` showed `home-manager-riot.service` failed (status=126) on
+  every boot and every `nixos-rebuild switch`.
+- `/var/lib/flatpak/overrides/` did not exist, so the Flatpak GTK overrides from
+  the `c46a762` entry were never actually applied.
+
+### Root cause
+- nixpkgs 26.11 changed `writeShellApplication` so its `$out` is a **directory**
+  containing `bin/<name>`, not a bare executable file.
+- `modules/features/themes.nix` interpolated the bare store path in two places:
+  - `${activation}` inside `home.activation.applySweetTheme`
+  - `text = "${flatpakOverride}"` inside `system.activationScripts.sweetFlatpak`
+- Executing a directory fails with errno 126 ("Is a directory"), which surfaced as
+  `Is a directory` in `journalctl` for both snippets.
+- One bug, three symptoms: the HM activation failed; the NixOS `sweetFlatpak`
+  snippet failed; and the HM failure propagated into
+  `switch-to-configuration` returning 4/NOPERMISSION, so `nixos-rebuild switch`
+  reported failure.
+
+### Why it was missed
+- Theming only *looked* right because the activation had been run by hand against
+  the live home earlier in the day; the declarative path had never succeeded. The
+  Flatpak half had no such manual fallback, so it was the only visible symptom.
+- This is the same class of 26.11 migration break as the `linkBoundary` ->
+  `writeBoundary` rename already recorded above. The generated `activate` script
+  had to be read to notice it; `nix flake check` and the build were both green.
+
+### Changes applied (uncommitted)
+- `modules/features/themes.nix`
+  - `${activation}` -> `${lib.getExe activation}`
+  - `text = "${flatpakOverride}"` -> `text = "${lib.getExe flatpakOverride}"`
+  - `lib.getExe` matches the existing repo convention (used throughout
+    `modules/features/niri.nix`) and resolves `$out/bin/<name>`, so it stays
+    correct if the output layout changes again.
+- `history`: corrected the stale `Status` line in the preceding entry.
+
+### Verification
+- `nix flake check path:/home/riot/.dotfiles --no-build` -> all checks passed.
+- `nixfmt --check` clean on `themes.nix`. (`niri.nix` still deliberately
+  unformatted; it was never nixfmt-clean at HEAD.)
+- Built the system toplevel and read the *generated* activation scripts, which is
+  what actually proves the fix:
+  - NixOS `activate` line 92 now runs
+    `/nix/store/vpr962l...-activate-sweet-flatpak-overrides/bin/activate-sweet-flatpak-overrides`
+  - HM `activate` line 260 now runs
+    `/nix/store/mm2b66...-activate-sweet-theme/bin/activate-sweet-theme`
+  - ordering still correct: `writeBoundary` (247) -> `applySweetTheme` (258) ->
+    `installPackages` (275)
+- Not yet done: the `nixos-rebuild switch` itself (needs a sudo password), so
+  `home-manager-riot.service`, the Flatpak overrides and the exit code are still
+  unconfirmed on the live system.
+
+### Confirmed live (rebuild run 2026-09-25 16:18, generation 83)
+- `/run/current-system` is the rebuilt toplevel; journal reads
+  `finished switching to system configuration` (no `failed`).
+- `home-manager-riot.service` is `active (exited)`, `status=0/SUCCESS`.
+  `systemctl --failed` reports 0 failed units (it was 1 before).
+- Zero `Is a directory` lines in the journal since the switch.
+- Both activation snippets ran clean: `applySweetTheme` appears in the HM
+  activation log, and no `Activation script snippet ... failed`.
+- `/var/lib/flatpak/overrides/` now exists with all three application IDs, each
+  carrying `GTK_THEME=Sweet-Dark`, `GTK2_RC_FILES` and a read-only
+  `sweet-gtk-theme` mount. This is the first time these were ever applied.
+- All four theme files were rewritten at 16:18:06 by the now-working activation,
+  and the unrelated keys survived: `gtk-3.0/settings.ini` and
+  `gtk-4.0/settings.ini` kept `gtk-font-name=Adwaita Sans 11`,
+  `gtk-cursor-theme-name`, `gtk-xft-*`, and `kvantum.kvconfig` still has only
+  `[General] theme=Sweet#`. The cross-section `set_ini` fix is therefore now
+  confirmed on live data, not just fixtures.
+- Idempotency re-confirmed post-fix: re-running `activate-sweet-theme` directly
+  exits 0 and leaves all four files byte-identical (md5 compared before/after).
+- gsettings: `gtk-theme=Sweet-Dark`, `icon-theme=BeautyLine`,
+  `color-scheme=prefer-dark`, `wm.preferences theme=Sweet-Dark`.
+- Unrelated brightness work unaffected: `acpi_backlight=vendor` still on the
+  kernel cmdline, `ideapad` backlight present, user still in `video`.
+
+### Status
+- The fix is committed to the working tree only; not yet committed.
+- `niri.nix` needed no change. The `~/.config/environment.d/20-sweet-theme.conf`
+  drop-in is still the hand-placed plain file (HM logs it as "in the way ...
+  skipped since they are the same"). It is functionally correct and content-
+  matches the managed file, so this is cosmetic; noted rather than fixed because
+  replacing it would mean deleting a file the user created by hand.
+
+### Gotchas
+- Store paths and normalized mtimes (1969-12-31) make it impossible to date a
+  build by `stat`ing `/run/current-system`; use the `nix/var/nix/profiles/system`
+  generation symlinks and `journalctl` instead. The NixOS version string
+  `26.11.20260910.8ce4ef6` is the *channel revision*, not the build date, so it
+  does not mean the running system is from Sep 10.
+- An activation snippet that fails at boot is not fatal to the boot
+  (`activation-start` continues), which is why this stayed invisible. Under
+  `nixos-rebuild switch` the same failure is fatal, so a green boot is not
+  evidence that the declarative activation works.
+- A visibly correct desktop is also not evidence: this bug was masked because the
+  theme had been applied by hand earlier the same day. The reliable check is
+  `systemctl --failed` plus reading the generated `activate` script, not looking
+  at the theme.
+
+## 2026-11-09 — Migrate Noctalia v4 (noctalia-shell) to v5 (noctalia)
+
+### Why
+Updating the flake moved nixpkgs to `f4a03c0` (2026-11-07), which removed the
+Quickshell-based `noctalia-shell` package:
+
+```
+error: 'noctalia-shell' has been removed because it is no longer maintained,
+consider using 'noctalia' (v5) instead
+```
+
+### What changed
+- `flake.nix`: added a pinned `nixpkgs-brave` input (rev `8ce4ef6`, 2026-09-10)
+  because the same nixpkgs update also removed `brave` and `brave-origin`.
+- `modules/hosts/myMachine/configuration.nix`: overlay `brave` from
+  `nixpkgs-brave`; everything else stays on the main unstable nixpkgs.
+- `modules/features/noctalia.nix`: now wraps `wrappers.noctalia` (v5) instead of
+  `wrappers.noctalia-shell`. Settings are read from `noctalia.toml` with
+  `builtins.fromTOML`; the wrapper writes them to
+  `$NOCTALIA_CONFIG_HOME/noctalia/settings.toml`.
+- `modules/features/noctalia.toml`: new v5 config, translated by hand from the
+  v4 `noctalia.json` export. v4 settings are **not** migrated by Noctalia, so
+  only values with a v5 equivalent were carried over (theme, wallpaper, bar,
+  dock, launcher, OSD, idle, brightness monitor mapping, etc.). The three v4
+  QML launcher patches no longer apply and are unused; `show_icons = false`
+  replaces the no-icons patch.
+- `modules/features/niri.nix`: IPC updated from v4 `noctalia-shell ipc call ...`
+  to v5 `noctalia msg ...` (`panel-toggle launcher`, `volume-up/down/mute`,
+  `brightness-up/down`, `media toggle/next/previous`).
+
+### Verification
+- `nix eval .#packages.x86_64-linux.myNoctalia.name` -> `noctalia-5.4.1`.
+- `result/bin/noctalia config validate` -> `✓ Config is valid`.
+- `nix build .#nixosConfigurations.myMachine.config.system.build.toplevel`
+  completes.
+
+### Gotchas
+- `noctalia.json` is now unused but kept for reference. Re-export from a running
+  v5 shell with `noctalia config export > modules/features/noctalia.toml` after
+  re-customizing in the GUI; GUI edits persist in
+  `~/.local/state/noctalia/settings.toml` and override the baked config.
+- `~` is expanded by v5 config paths, so the old absolute `/home/riot/...`
+  paths were replaced with `~/.face` and `~/Pictures/Wallpapers`.
+- New files must be `git add`-ed (at least `-N`) before flakes can see them.
+
+## 2026-11-09 — Noctalia v5: put `noctalia` on PATH and finish the export path
+
+### Why
+The v5 migration was built but awkward to operate: `noctalia` was only reachable
+through the store path baked into niri's config, so the documented
+`noctalia config export` command could not be run from a shell. The shell had
+also stopped after the first-run setup wizard.
+
+### Changes
+- `modules/features/home-manager.nix`: install
+  `self.packages.${pkgs.stdenv.hostPlatform.system}.myNoctalia`. This puts the
+  *wrapped* binary on PATH, so `NOCTALIA_CONFIG_HOME` always points at the
+  config baked from `modules/features/noctalia.toml`.
+- `modules/features/noctalia.toml`: added `[wallpaper.default]` pointing at
+  `~/Pictures/Wallpapers/jungle-tree-dark-3840x2160-22695.jpg` (the v4 export's
+  eDP-1 wallpaper). `[theme] source = "wallpaper"` needs a path; without one
+  the shell logged `wallpaper theme requested but no wallpaper path set`.
+- `export-noctalia.sh`: builds the wrapped package, validates, exports the
+  merged config, strips runtime-only sections (`lockscreen_widgets`,
+  `wallpaper.last`, `wallpaper.monitors.*`, and a bundled
+  `/nix/store/.../noctalia-wallpaper.png` default), then diffs against the
+  declarative file. `--write` replaces it after review.
+- `.gitignore`: ignore `/result` and `/result-*` because `install.sh` runs
+  `git add .`.
+
+### Live state cleanup
+- The setup wizard had written the bundled wallpaper path into
+  `~/.local/state/noctalia/settings.toml`. That pins a `/nix/store` path which
+  disappears on the next update. Backed the file up to
+  `settings.toml.bak-20261109-110736`, removed the wallpaper sections, then set
+  the real wallpaper with `noctalia msg wallpaper-set`. The state file now
+  holds the same real path as the declarative config, so there is no conflict.
+- The shell was relaunched manually with
+  `/tmp/noctalia/bin/noctalia --daemon` and stayed up. The earlier
+  `display_error=22` crash happened only during the setup-wizard run.
+
+### Verification
+- `noctalia config validate` on the merged config and on the TOML file both
+  pass.
+- Semantic comparison of `noctalia config export` (minus runtime sections)
+  against `modules/features/noctalia.toml`: identical except `~` vs the
+  expanded `/home/riot` path, which Noctalia expands.
+- `nix flake check path:/home/riot/.dotfiles --no-build` passes.
+- `nix build .#nixosConfigurations.myMachine.config.system.build.toplevel`
+  succeeds; the generated HM `home-path/bin/noctalia` is the wrapper with
+  `NOCTALIA_CONFIG_HOME` set to the new store path.
+- Not switched: `nixos-rebuild switch` needs a sudo password. Run it and log
+  out/in so niri starts the new store path.
+
+### Gotchas
+- GUI edits go to `~/.local/state/noctalia/settings.toml` and win over the
+  baked config. After exporting and rebuilding, move that file aside (or prune
+  the keys now baked) or future edits to `noctalia.toml` can appear ignored.
+- `export-noctalia.sh --write` drops the comments in `noctalia.toml`; the
+  current file is hand-curated, so only write after reviewing the diff.

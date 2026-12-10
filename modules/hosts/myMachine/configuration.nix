@@ -102,6 +102,18 @@
     #media-session.enable = true;
   };
 
+  # 1. Enable Ollama with NVIDIA CUDA acceleration
+  services.ollama = {
+    enable = true;
+    package = pkgs.ollama-cuda;
+    # Required for OpenCode so large flake/module files don't get truncated
+    environmentVariables = {
+      OLLAMA_CONTEXT_LENGTH = "32768";
+    };
+    # Optional: declaratively pre-pull the model on rebuild
+    loadModels = [ "qwen2.5-coder:7b" ];
+  };
+
   # Enable touchpad support (enabled default in most desktopManager).
   # services.xserver.libinput.enable = true;
 
@@ -132,6 +144,31 @@
   # Allow experimental features
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
+  hardware.graphics = {
+    enable = true;
+    enable32Bit = true;
+  };
+
+  services.xserver.videoDrivers = [ "amdgpu" "nvidia" ];
+
+  hardware.nvidia = {
+    modesetting.enable = true;
+    open = true;
+    powerManagement.enable = false;
+    powerManagement.finegrained = true;
+    nvidiaSettings = true;
+    package = config.boot.kernelPackages.nvidiaPackages.stable;
+
+    prime = {
+      offload = {
+        enable = true;
+        enableOffloadCmd = true;
+      };
+      amdgpuBusId = "PCI:6:0:0";
+      nvidiaBusId = "PCI:1:0:0";
+    };
+  };
+
   # Problem handling
   nixpkgs.config.problems.handlers = {
              sublimetext4.broken = "warn"; 
@@ -140,6 +177,11 @@
   # Fix plugin_host-3.8 crash: nixpkgs removed openssl_1_1, so keep the
   # OpenSSL 1.1 libs bundled by upstream in the tar.xz that nixpkgs deletes.
   nixpkgs.overlays = [
+    # Brave was removed from nixpkgs, so take it from the pinned older nixpkgs
+    # input. Everything else still comes from the main (unstable) nixpkgs.
+    (final: prev: {
+      brave = inputs.nixpkgs-brave.legacyPackages.${final.stdenv.hostPlatform.system}.brave;
+    })
     (final: prev: let
       origBin = prev.sublime4.passthru.unwrapped;
       patchedBin = origBin.overrideAttrs (old: {
@@ -180,10 +222,12 @@
 
      beauty-line-icon-theme
      easyeffects
+     gemini-cli
      gnome-tweaks
      lxappearance
      nh
      jetbrains.jdk
+     pciutils
      polkit_gnome
      themechanger
      sweet-folders
